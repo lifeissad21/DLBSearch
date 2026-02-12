@@ -89,6 +89,10 @@ gset = gset[ ,sel]
 ```
 
 ```{r}
+fdata = fData(gset)
+```
+
+```{r}
 sumNA = apply(gset, 1, function(x) sum(is.na(x)))
 idxNA = which(sumNA > 0)
 if(length(idxNA) > 0) {gset = gset[-idxNA, ]}

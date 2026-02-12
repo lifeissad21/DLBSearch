@@ -1,0 +1,456 @@
+---
+title: "Analysis"
+output: html_document
+---
+
+```{r}
+diseases <- c("AD", "LBD")
+
+# function to detect gene column
+detect_gene_col <- function(df) {
+  candidates <- c("Gene.symbol", "GeneSymbol")
+  found <- candidates[candidates %in% colnames(df)]
+  if (length(found) == 0) return(NULL)
+  return(found[1])
+}
+
+clean_tables <- list()
+dataset_counts <- list()   # NEW: store counts
+
+for (disease in diseases) {
+
+  message("\n--- Processing disease: ", disease, " ---")
+
+  # list .tsv files
+  files <- list.files(
+    disease,
+    pattern = "\\.tsv$",
+    full.names = TRUE,
+    recursive = TRUE
+  )
+
+  if (length(files) == 0) {
+    message("No TSV files found in ", disease)
+    next
+  }
+
+  disease_tables <- list()
+
+  for (file in files) {
+
+    df <- read.delim(file, sep = "\t", header = TRUE)
+
+    gene_col <- detect_gene_col(df)
+
+    if (is.null(gene_col)) {
+      message("⚠ No Gene.symbol or GeneSymbol in: ", file)
+      next
+    }
+
+    # Keep only useful columns if they exist
+    keep_cols <- c(gene_col, "logFC", "t", "P.Value", "adj.P.Val")
+    keep_cols <- keep_cols[keep_cols %in% colnames(df)]
+
+    df_clean <- df[, keep_cols, drop = FALSE]
+
+    # rename gene column to "gene"
+    colnames(df_clean)[colnames(df_clean) == gene_col] <- "gene"
+
+    disease_tables[[file]] <- df_clean
+  }
+
+  # store cleaned tables
+  clean_tables[[disease]] <- disease_tables
+
+  # NEW: count valid datasets
+  dataset_counts[[disease]] <- length(disease_tables)
+  message("✔ Datasets included for ", disease, ": ", length(disease_tables))
+}
+
+message("\nFinished cleaning tables.")
+```
+
+```{r}
+library(dplyr)
+
+# Lipták weighted Z-test function
+liptak_z <- function(zscores, weights = NULL) {
+  if (is.null(weights)) weights <- rep(1, length(zscores))
+  sum(weights * zscores) / sqrt(sum(weights^2))
+}
+
+results <- list()
+
+for (disease in names(clean_tables)) {
+
+  message("\n--- Meta-analysis for disease: ", disease, " ---")
+
+  datasets <- clean_tables[[disease]]
+
+  if (length(datasets) == 0) {
+    message("No datasets for ", disease)
+    next
+  }
+
+  # 1. Filter genes present in ≥50% of datasets
+  gene_counts <- table(unlist(lapply(datasets, function(df) df$gene)))
+  keep_genes <- names(gene_counts[gene_counts >= length(datasets) * 0.5])
+
+  datasets <- lapply(datasets, function(df) df %>% filter(gene %in% keep_genes))
+
+  # 2. Combine all datasets into one
+  combined <- bind_rows(datasets, .id = "ds_id")
+
+  # 3. Compute meta-analytic z-scores
+  meta <- combined %>%
+    group_by(gene) %>%
+    summarise(
+      meta_z = liptak_z(zscores = t),  # Using t-statistics as Z-proxies
+      .groups = "drop"
+    ) %>%
+    arrange(desc(meta_z))
+
+  # 4. Extract top 1000 up- and down-regulated genes
+  top_up <- head(meta, 1000)
+  top_down <- tail(meta, 1000)
+
+  # Save results
+  write.csv(meta, paste0("META_", disease, "_allZ.csv"), row.names = FALSE)
+  write.csv(top_up, paste0("META_", disease, "_Top1000_Up.csv"), row.names = FALSE)
+  write.csv(top_down, paste0("META_", disease, "_Top1000_Down.csv"), row.names = FALSE)
+
+  results[[disease]] <- list(
+    meta = meta,
+    top_up = top_up,
+    top_down = top_down
+  )
+
+  message("Meta-analysis completed for ", disease)
+}
+
+message("\nAll meta-analyses done.")
+```
+
+```{r}
+library(fgsea)
+library(msigdbr)
+library(dplyr)
+
+diseases <- c("AD", "LBD")
+gsea_results <- list()
+
+# Load GO:BP gene sets from MSigDB
+go_bp <- msigdbr(species = "Homo sapiens", collection  = "C5", subcollection = "GO:BP" )
+go_list <- split(go_bp$gene_symbol, go_bp$gs_name)
+
+for (disease in diseases) {
+
+  message("\n--- GSEA for disease: ", disease, " ---")
+
+  meta_file <- paste0("META_", disease, "_allZ.csv")
+  meta_df <- read.csv(meta_file)
+
+  # Remove empty or NA gene names
+  meta_df <- meta_df %>% filter(!is.na(gene), gene != "")
+
+  # Create ranked vector
+  rank_vector <- meta_df$meta_z
+  names(rank_vector) <- meta_df$gene
+  rank_vector <- sort(rank_vector, decreasing = TRUE)
+
+  # Run fgseaMultilevel
+  fgsea_res <- fgseaMultilevel(
+    pathways = go_list,
+    stats = rank_vector
+  )
+
+  # Remove pathways with NA NES or pval
+  fgsea_res <- fgsea_res %>% filter(!is.na(NES), !is.na(pval))
+
+  # Keep top 200 by absolute NES
+  top_pathways <- fgsea_res %>% arrange(desc(abs(NES))) %>% head(200)
+
+  # Convert leadingEdge to string for CSV export
+  top_pathways$leadingEdge <- sapply(top_pathways$leadingEdge, paste, collapse = ";")
+
+  # Save CSV
+  write.csv(top_pathways, paste0("GSEA_", disease, "_Top200.csv"), row.names = FALSE)
+
+  gsea_results[[disease]] <- top_pathways
+
+  message("Top 200 pathways saved for ", disease)
+}
+
+# Intersect top pathways for pan-neurodegenerative vs disease-specific
+pan_pathways <- intersect(gsea_results$AD$pathway, gsea_results$LBD$pathway)
+AD_specific <- setdiff(gsea_results$AD$pathway, pan_pathways)
+LBD_specific <- setdiff(gsea_results$LBD$pathway, pan_pathways)
+
+message("\nNumber of pan-neurodegenerative pathways: ", length(pan_pathways))
+message("AD-specific pathways: ", length(AD_specific))
+message("LBD-specific pathways: ", length(LBD_specific))
+```
+
+```{r}
+# Use the objects created in the meta-analysis section
+meta_AD  <- results[["AD"]]$meta
+meta_LBD <- results[["LBD"]]$meta
+
+# Total genes analyzed for each disease
+total_AD  <- nrow(meta_AD)
+total_LBD <- nrow(meta_LBD)
+
+# Gene vectors (column name is "gene")
+genes_AD  <- meta_AD$gene
+genes_LBD <- meta_LBD$gene
+
+# Overlap and union
+overlap_genes <- intersect(genes_AD, genes_LBD)
+n_overlap <- length(overlap_genes)
+
+all_genes <- union(genes_AD, genes_LBD)
+n_all <- length(all_genes)
+
+cat("---- Gene Counts ----\n")
+cat("AD genes analyzed:   ", total_AD, "\n")
+cat("LBD genes analyzed:  ", total_LBD, "\n")
+cat("Overlapping genes:   ", n_overlap, "\n")
+cat("Total unique genes:  ", n_all, "\n")
+```
+
+```{r}
+# Load libraries
+library(ggplot2)
+library(readr)
+library(dplyr)
+library(ggrepel)
+
+# ---------------------------
+# 1. READ THE FILE
+# ---------------------------
+df <- read_csv("GSEA_AD_Top200.csv")
+
+# ---------------------------
+# 2. PREPARE DATA
+# ---------------------------
+df <- df %>%
+  mutate(
+    neglog_padj = -log10(padj)
+  ) %>%
+  arrange(desc(NES)) %>%
+  mutate(
+    label = ifelse(row_number() <= 5, pathway, "")   # only top 5 get labels
+  )
+
+# ---------------------------
+# 3. BUBBLE PLOT
+# ---------------------------
+p <- ggplot(df, aes(
+  x = NES,
+  y = neglog_padj,
+  size = size,
+  color = ES
+)) +
+  geom_point(alpha = 0.9) +
+  scale_size(range = c(4, 20)) +
+  scale_color_gradient(low = "skyblue", high = "red") +
+  theme_minimal(base_size = 16) +
+
+  # Give room around points
+  scale_x_continuous(expand = expansion(mult = 0.25)) +
+  scale_y_continuous(expand = expansion(mult = 0.25)) +
+
+  # Only label important pathways
+  geom_text_repel(
+    aes(label = label),
+    size = 4,
+    box.padding = 0.3,
+    point.padding = 0.3,
+    segment.alpha = 0.5,
+    max.overlaps = Inf
+  ) +
+
+  labs(
+    title = "GSEA Bubble Plot",
+    x = "Normalized Enrichment Score (NES)",
+    y = "-log10(padj)",
+    size = "Pathway Size",
+    color = "Enrichment Score (ES)"
+  ) +
+  theme(plot.title = element_text(face = "bold"))
+
+# View plot
+print(p)
+
+# ---------------------------
+# 4. SAVE HIGH-RES EXPORT
+# ---------------------------
+ggsave(
+  "bubble_plot.png",
+  plot = p,
+  width = 20,
+  height = 12,
+  dpi = 600
+)
+```
+
+```{r}
+library(dplyr)
+library(tidyr)
+library(readr)
+
+# -----------------------------
+# PARAMETERS (you can justify these)
+# -----------------------------
+Z_THRESH <- 4.5        # strong meta-analytic signal
+MIN_PATHWAYS <- 2      # gene must drive ≥2 enriched pathways
+
+# -----------------------------
+# LOAD META-ANALYSIS RESULTS
+# -----------------------------
+meta_AD  <- read.csv("META_AD_allZ.csv")
+meta_LBD <- read.csv("META_LBD_allZ.csv")
+
+# -----------------------------
+# LOAD GSEA RESULTS
+# -----------------------------
+gsea_AD  <- read.csv("GSEA_AD_Top200.csv")
+gsea_LBD <- read.csv("GSEA_LBD_Top200.csv")
+
+# -----------------------------
+# EXTRACT LEADING-EDGE GENES
+# -----------------------------
+extract_leading <- function(gsea_df) {
+  gsea_df %>%
+    separate_rows(leadingEdge, sep = ";") %>%
+    group_by(leadingEdge) %>%
+    summarise(pathway_count = n(), .groups = "drop")
+}
+
+lead_AD  <- extract_leading(gsea_AD)
+lead_LBD <- extract_leading(gsea_LBD)
+
+# -----------------------------
+# STRONG META-ANALYTIC GENES
+# -----------------------------
+strong_AD <- meta_AD %>%
+  filter(abs(meta_z) >= Z_THRESH)
+
+strong_LBD <- meta_LBD %>%
+  filter(abs(meta_z) >= Z_THRESH)
+
+# -----------------------------
+# PAN-NEURODEGENERATIVE CORE
+# -----------------------------
+pan_core <- strong_AD %>%
+  inner_join(strong_LBD, by = "gene", suffix = c("_AD", "_LBD")) %>%
+  filter(sign(meta_z_AD) == sign(meta_z_LBD)) %>%
+  left_join(lead_AD,  by = c("gene" = "leadingEdge")) %>%
+  left_join(lead_LBD, by = c("gene" = "leadingEdge"), suffix = c("_ADpath", "_LBDpath")) %>%
+  mutate(
+    AD_pathways  = ifelse(is.na(pathway_count_ADpath), 0, pathway_count_ADpath),
+    LBD_pathways = ifelse(is.na(pathway_count_LBDpath), 0, pathway_count_LBDpath),
+    total_pathways = AD_pathways + LBD_pathways
+  ) %>%
+  filter(total_pathways >= MIN_PATHWAYS) %>%
+  mutate(
+    combined_z = (meta_z_AD + meta_z_LBD) / 2
+  ) %>%
+  arrange(desc(abs(combined_z)))
+
+# -----------------------------
+# SAVE PROMISING CANDIDATES
+# -----------------------------
+write.csv(
+  pan_core,
+  "PROMISING_PAN_NEURODEGENERATIVE_GENES.csv",
+  row.names = FALSE
+)
+
+# -----------------------------
+# VIEW TOP 20
+# -----------------------------
+head(pan_core, 20)
+```
+
+```{r}
+library(ggplot2)
+library(ggrepel)
+library(readr)
+library(dplyr)
+
+# -----------------------------
+# LOAD PROMISING CANDIDATES
+# -----------------------------
+df <- read.csv("PROMISING_PAN_NEURODEGENERATIVE_GENES.csv")
+
+# -----------------------------
+# CLASSIFY DIRECTION
+# -----------------------------
+df <- df %>%
+  mutate(
+    direction = ifelse(meta_z_AD > 0, "Upregulated", "Downregulated"),
+    label = ifelse(
+      abs(combined_z) >= quantile(abs(combined_z), 0.9),
+      gene,
+      ""
+    )
+  )
+
+# -----------------------------
+# META VOLCANO PLOT
+# -----------------------------
+p <- ggplot(df, aes(
+  x = meta_z_AD,
+  y = meta_z_LBD,
+  size = total_pathways,
+  color = direction
+)) +
+  geom_point(alpha = 0.85) +
+
+  # Reference lines
+  geom_vline(xintercept = 0, linetype = "dashed", alpha = 0.4) +
+  geom_hline(yintercept = 0, linetype = "dashed", alpha = 0.4) +
+
+  # Labels for top genes
+  geom_text_repel(
+    aes(label = label),
+    size = 4,
+    max.overlaps = Inf,
+    box.padding = 0.4
+  ) +
+
+  scale_size(range = c(4, 18)) +
+  scale_color_manual(
+    values = c("Upregulated" = "#D62728", "Downregulated" = "#1F77B4")
+  ) +
+
+  labs(
+    title = "Pan-Neurodegenerative Candidate Genes",
+    subtitle = "Meta-analytic consistency across AD and LBD",
+    x = "Meta-Z Score (Alzheimer’s Disease)",
+    y = "Meta-Z Score (Lewy Body Dementia)",
+    size = "Pathways Driven",
+    color = "Direction"
+  ) +
+
+  theme_minimal(base_size = 16) +
+  theme(
+    plot.title = element_text(face = "bold"),
+    legend.position = "right"
+  )
+
+print(p)
+
+# -----------------------------
+# SAVE HIGH-RES FIGURE
+# -----------------------------
+ggsave(
+  "PanNeurodegenerative_MetaVolcano.png",
+  plot = p,
+  width = 14,
+  height = 10,
+  dpi = 600
+)
+p
+```

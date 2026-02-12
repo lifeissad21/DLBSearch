@@ -136,45 +136,27 @@ remove = rownames(pData(gset))[!keep]
 # Load libraries
 library(reshape2)
 library(ggplot2)
-
-
-# Extract expression matrix and sample info
 ex <- exprs(gset)
 sample_info <- pData(gset)
-sample_names <- colnames(ex)
-
-# Make sure phenotype vector has sample names
 names(dis) <- rownames(sample_info)
 
-# Melt the expression matrix into long format
 bp <- melt(ex, varnames = c("probe", "sample"), value.name = "expression")
-
-# Ensure consistent naming (remove .CEL if needed)
 bp$sample <- sub("\\.CEL$", "", bp$sample)
 names(dis) <- sub("\\.CEL$", "", names(dis))
-
-# Map phenotype and outlier information
 bp$pheno <- dis[bp$sample]
 bp$outlier <- bp$sample %in% remove
 
-# Create the boxplot
 box <- ggplot(bp, aes(x = sample, y = expression, fill = pheno, linetype = outlier)) +
   geom_boxplot(outlier.alpha = 0.1, na.rm = TRUE) +
-  labs(
-    title = "GSE139384 QC - CA1, GPL10558",
-    x = "Samples", y = "Probe Intensity",
-    fill = "Condition", linetype = "Outlier?"
-  ) +
-  theme(
-    plot.title = element_text(hjust = 0.5, size = 16, face = "bold"),
-    axis.title.x = element_text(size = 12, face = "bold"),
-    axis.title.y = element_text(size = 12, face = "bold"),
-    legend.title = element_text(size = 10, face = "bold")
-  )
+  labs(title = "GSE139384 QC - CA1, GPL10558",
+       x = "Samples", y = "Probe Intensity",
+       fill = "Condition", linetype = "Outlier?") +
+  theme(plot.title = element_text(hjust = 0.5, size = 16, face = "bold"),
+        axis.title.x = element_text(size = 12, face = "bold"),
+        axis.title.y = element_text(size = 12, face = "bold"),
+        legend.title = element_text(size = 10, face = "bold"))
 
-# -----------------------------------------------------------
-# Remove outlier samples and cap low-expression probes
-# -----------------------------------------------------------
+# Filter out outliers and set minimum expression
 gset <- gset[, keep]
 sml <- sml[keep]
 dis <- dis[keep]
@@ -184,9 +166,6 @@ thresh <- quantile(c(filter), 0.20)
 filter[filter < thresh] <- thresh
 exprs(gset) <- filter
 
-# -----------------------------------------------------------
-# Final boxplot with low-expression threshold line
-# -----------------------------------------------------------
 final_box <- box + geom_hline(yintercept = thresh, linetype = "dashed", color = "red", linewidth = 0.5)
 final_box
 ```
@@ -195,8 +174,8 @@ final_box
 ggsave(
   filename = "GSE139384_boxplot.png",   # output file name
   plot = final_box,                     # ggplot object
-  width = 20, height = 6,               # size in inches
-  dpi = 300                              # resolution
+  width = 3, height = 8,               # size in inches
+  dpi = 500                              # resolution
 )
 ```
 
