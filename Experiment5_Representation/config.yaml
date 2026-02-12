@@ -1,0 +1,75 @@
+name: Gene Expression Differential Analysis Report
+
+default-view: master_table
+
+datasets:
+  master:
+    path: master_dataset_filtered.tsv
+
+views:
+  master_table:
+    dataset: master
+    desc: |
+      Interactive table of differential expression results across studies and diseases.  
+      - **logFC** shows effect size (direction + magnitude).  
+      - **adj.P.Val** controls for multiple testing.  
+      - Click gene names to explore external databases.
+
+    render-table:
+      columns:
+
+        Gene.symbol:
+          link-to-url:
+            NCBI Gene:
+              url: https://www.ncbi.nlm.nih.gov/gene/?term={value}
+              new-window: true
+            GeneCards:
+              url: https://www.genecards.org/cgi-bin/carddisp.pl?gene={value}
+              new-window: true
+
+        Disease_Type:
+          plot:
+            heatmap:
+              scale: ordinal
+              color-scheme: category20
+
+        logFC:
+          plot:
+            ticks:
+              scale: linear
+
+        adj.P.Val:
+          plot:
+            bars:
+              scale: linear
+
+        P.Value:
+          display-mode: detail
+
+        Chromosome.location:
+          display-mode: detail
+
+        GO.Function:
+          display-mode: detail
+
+        GO.Process:
+          display-mode: detail
+
+        GO.Component:
+          display-mode: detail
+
+      add-columns:
+        significance:
+          value: |
+            function(row) {
+              const p = row['adj.P.Val'];
+              const fc = row['logFC'];
+
+              if (p < 0.001 && Math.abs(fc) > 1) {
+                return '🔥 High';
+              } else if (p < 0.05) {
+                return '⚠️ Moderate';
+              } else {
+                return '⬜ Not significant';
+              }
+            }

@@ -1,0 +1,113 @@
+name: Gene Expression Differential Analysis Report
+
+default-view: master_table
+
+datasets:
+  master:
+    path: PROMISING_PAN_NEURODEGENERATIVE_GENES.csv
+
+views:
+  master_table:
+    dataset: master
+    desc: |
+      Promising pan-neurodegenerative genes with meta-analysis Z-scores
+      and pathway enrichment counts for AD and LBD.
+      - **combined_z** summarizes combined signal across diseases.
+      - **meta_z_AD** and **meta_z_LBD** show disease-specific Z-scores.
+      - Click gene names to explore external databases.
+
+    render-table:
+      columns:
+
+        gene:
+          link-to-url:
+            NCBI Gene:
+              url: https://www.ncbi.nlm.nih.gov/gene/?term={value}
+              new-window: true
+            GeneCards:
+              url: https://www.genecards.org/cgi-bin/carddisp.pl?gene={value}
+              new-window: true
+
+        combined_z:
+          plot:
+            heatmap:
+              type: quantitative
+              color-scheme: viridis
+              legend:
+                title: Combined Z
+
+        meta_z_AD:
+          plot:
+            heatmap:
+              type: quantitative
+              color-scheme: reds
+              legend:
+                title: AD Z
+
+        meta_z_LBD:
+          plot:
+            heatmap:
+              type: quantitative
+              color-scheme: blues
+              legend:
+                title: LBD Z
+
+        pathway_count_ADpath:
+          plot:
+            bars:
+              scale: linear
+              color:
+                scale: linear
+                range:
+                  - "#fee5d9"
+                  - "#a50f15"
+
+        pathway_count_LBDpath:
+          plot:
+            bars:
+              scale: linear
+              color:
+                scale: linear
+                range:
+                  - "#deebf7"
+                  - "#08519c"
+
+        total_pathways:
+          plot:
+            bars:
+              scale: linear
+              color:
+                scale: linear
+                range:
+                  - "#f0f0f0"
+                  - "#636363"
+
+        AD_pathways:
+          plot:
+            pills:
+              separator: ","
+              color-scheme: category20
+              ellipsis: 18
+          display-mode: detail
+
+        LBD_pathways:
+          plot:
+            pills:
+              separator: ","
+              color-scheme: category20
+              ellipsis: 18
+          display-mode: detail
+
+      add-columns:
+        significance:
+          value: |
+            function(row) {
+              const combined = row['combined_z'];
+              if (combined >= 10) {
+                return '🔥 High';
+              } else if (combined >= 5) {
+                return '⚠️ Moderate';
+              } else {
+                return '⬜ Low';
+              }
+            }

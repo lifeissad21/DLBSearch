@@ -2,6 +2,12 @@ version = 1
 revision = 3
 requires-python = ">=3.12"
 
+[manifest]
+members = [
+    "dlbsearch",
+    "experiment5-representation",
+]
+
 [[package]]
 name = "charset-normalizer"
 version = "3.4.4"
@@ -77,6 +83,17 @@ requires-dist = [
     { name = "reportlab", specifier = ">=4.4.5" },
     { name = "scipy", specifier = ">=1.16.3" },
 ]
+
+[[package]]
+name = "experiment5-representation"
+version = "0.1.0"
+source = { virtual = "Experiment5_Representation" }
+dependencies = [
+    { name = "pandas" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pandas", specifier = ">=2.3.3" }]
 
 [[package]]
 name = "numpy"

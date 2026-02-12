@@ -10,3 +10,8 @@ dependencies = [
     "reportlab>=4.4.5",
     "scipy>=1.16.3",
 ]
+
+[tool.uv.workspace]
+members = [
+    "Experiment5_Representation",
+]

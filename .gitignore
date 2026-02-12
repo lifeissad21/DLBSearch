@@ -3,3 +3,7 @@
 .RData
 .RDataTmp
 .Rhistory
+*.js
+*.html
+.DS_Store
+.RData*
