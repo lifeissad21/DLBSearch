@@ -1,5 +1,5 @@
 ---
-title: "Experiment 2: GSE6834 Analysis"
+title: "Experiment 4: GSE6834 Temporal Cortex Analysis"
 author: "George Mathew"
 date: "`r Sys.Date()`"
 output:
@@ -28,7 +28,7 @@ knitr::opts_chunk$set(
 ```{r configuration}
 GSE_ID  <- "GSE6834"
 GPL_ID  <- "GPL4757"
-GSMS_STRING <- "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX11111111110000000000"
+GSMS_STRING <- "XXXXXXXXXXXXXXXXXXXX00000000001111111111XXXXXXXXXXXXXXXXXXXX"
 QC_TITLE <- paste(GSE_ID, "QC - CA1,", GPL_ID)
 KEYTYPE  <- "PROBEID"
 ```

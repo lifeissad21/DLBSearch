@@ -414,11 +414,16 @@ p <- ggplot(df, aes(
 
   # Labels for top genes
   geom_text_repel(
-    aes(label = label),
-    size = 4,
-    max.overlaps = Inf,
-    box.padding = 0.4
-  ) +
+  aes(label = label),
+  size = 4,
+  max.overlaps = Inf,
+  box.padding = 0.8,
+  point.padding = 0.6,
+  force = 3,
+  force_pull = 0.5,
+  max.iter = 20000,
+  direction = "both"
+) +
 
   scale_size(range = c(4, 18)) +
   scale_color_manual(
