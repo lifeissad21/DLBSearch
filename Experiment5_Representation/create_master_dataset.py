@@ -4,12 +4,14 @@ Script to combine all TSV files from AD and LBD folders into a single master dat
 Adds columns for GSE_ID and Disease_Type to track the origin of each row.
 """
 
-import pandas as pd
 from pathlib import Path
+
+import pandas as pd
+
 
 def create_master_dataset():
     """Combine all TSV files from AD and LBD folders with data tagging."""
-    
+
     # Define base directory and output file
     base_dir = Path(__file__).parent
     output_file = base_dir / "master_dataset.tsv"
@@ -23,11 +25,11 @@ def create_master_dataset():
         for tsv_file in sorted(ad_dir.glob("*.tsv")):
             print(f"Processing {tsv_file.name}...")
             try:
-                df = pd.read_csv(tsv_file, sep='\t')
+                df = pd.read_csv(tsv_file, sep="\t")
                 # Extract GSE ID from filename (e.g., GSE106241.tsv -> GSE106241)
                 gse_id = tsv_file.stem
-                df['GSE_ID'] = gse_id
-                df['Disease_Type'] = 'AD'
+                df["GSE_ID"] = gse_id
+                df["Disease_Type"] = "AD"
                 all_dfs.append(df)
                 print(f"  Added {len(df)} rows from {gse_id}")
             except Exception as e:
@@ -42,11 +44,11 @@ def create_master_dataset():
                 continue
             print(f"Processing {tsv_file.name}...")
             try:
-                df = pd.read_csv(tsv_file, sep='\t')
+                df = pd.read_csv(tsv_file, sep="\t")
                 # Extract GSE ID from filename
                 gse_id = tsv_file.stem
-                df['GSE_ID'] = gse_id
-                df['Disease_Type'] = 'LBD'
+                df["GSE_ID"] = gse_id
+                df["Disease_Type"] = "LBD"
                 all_dfs.append(df)
                 print(f"  Added {len(df)} rows from {gse_id}")
             except Exception as e:
@@ -61,18 +63,18 @@ def create_master_dataset():
         cols = master_df.columns.tolist()
         cols.remove('GSE_ID')
         cols.remove('Disease_Type')
-        master_df = master_df[['GSE_ID', 'Disease_Type'] + cols]
+        master_df = master_df[["GSE_ID", "Disease_Type"] + cols]
         
         # Save to TSV
-        master_df.to_csv(output_file, sep='\t', index=False)
-        
-        print(f"\n✓ Master dataset created: {output_file}")
+        master_df.to_csv(output_file, sep="\t", index=False)
+
+        print(f"\nMaster dataset created: {output_file}")
         print(f"  Total rows: {len(master_df):,}")
         print(f"  Total columns: {len(master_df.columns)}")
         print(f"\nDataset counts by disease type:")
-        print(master_df['Disease_Type'].value_counts())
+        print(master_df["Disease_Type"].value_counts())
         print(f"\nDataset counts by GSE ID:")
-        print(master_df['GSE_ID'].value_counts().sort_index())
+        print(master_df["GSE_ID"].value_counts().sort_index())
     else:
         print("No TSV files found to process.")
 

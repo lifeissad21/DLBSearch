@@ -1,7 +1,7 @@
 [project]
 name = "experiment5-representation"
 version = "0.1.0"
-description = "Add your description here"
+description = "Dataset assembly and reporting scripts for Experiment 5."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

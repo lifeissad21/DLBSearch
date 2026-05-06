@@ -1,7 +1,7 @@
 [project]
 name = "dlbsearch"
 version = "0.1.0"
-description = "Add your description here"
+description = "Semester research project for DLB and related neurodegenerative disease transcriptomic analyses."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

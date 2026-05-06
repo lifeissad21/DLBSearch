@@ -1,0 +1,300 @@
+---
+title: "Experiment 4: GSE54282 Analysis"
+author: "George Mathew"
+date: "`r Sys.Date()`"
+output:
+  prettydoc::html_pretty:
+    theme: cayman
+    highlight: github
+    toc: yes
+editor_options: 
+  chunk_output_type: inline
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  fig.align = "center",
+  fig.height = 8,
+  fig.width = 15,
+  message = FALSE,
+  warning = FALSE,
+  dpi = 300
+)
+```
+
+# CONFIGURATION
+
+```{r configuration}
+GSE_ID  <- "GSE49036"
+GPL_ID  <- "GPL570"
+GSMS_STRING <- "0000000011111111111111111111"
+QC_TITLE <- paste(GSE_ID, "QC - CA1,", GPL_ID)
+KEYTYPE  <- "PROBEID"
+```
+
+# 1. Load Required Libraries
+
+```{r load libraries}
+library(Biobase)
+library(GEOquery)
+library(ArrayExpress)
+library(oligo)
+library(arrayQualityMetrics)
+library(sva)
+library(limma)
+library(org.Hs.eg.db)
+library(AnnotationDbi)
+
+library(ggplot2)
+library(EnhancedVolcano)
+library(reshape2)
+library(plotly)
+library(kableExtra)
+```
+
+⸻
+
+# 2. Load GEO Dataset
+
+```{r load dataset}
+gset <- getGEO(GSE_ID, GSEMatrix = TRUE, AnnotGPL = TRUE)
+
+if(length(gset) > 1) idx <- grep(GPL_ID, attr(gset, "names")) else idx <- 1
+gset <- gset[[idx]]
+
+fvarLabels(gset) <- make.names(fvarLabels(gset))
+```
+
+⸻
+
+```{r View Expression Data }
+head_df <- as.data.frame(head(exprs(gset)))
+head_df
+```
+
+```{r}
+head(fData(gset))
+```
+
+# 3. Define Sample Groups
+
+```{r}
+gsms <- GSMS_STRING
+sml <- sapply(1:nchar(gsms), function(i) substr(gsms, i, i))
+
+sel <- which(sml != "X")
+sml <- sml[sel]
+gset <- gset[, sel]
+```
+
+⸻
+
+# 4. Remove Missing Values
+
+```{r}
+sumNA <- apply(exprs(gset), 1, function(x) sum(is.na(x)))
+idxNA <- which(sumNA > 0)
+if(length(idxNA) > 0) gset <- gset[-idxNA, ]
+```
+
+⸻
+
+5.  Check and Apply Normalization
+
+```{r}
+ex <- exprs(gset)
+qx <- as.numeric(quantile(ex, c(0, .25, .5, .75, .99, 1), na.rm = TRUE))
+
+LogC <- (qx[5] > 100) ||
+        (qx[6]-qx[1] > 50 && qx[2] > 0) ||
+        (qx[2] > 0 && qx[2] < 1 && qx[4] > 1 && qx[4] < 2)
+
+if(LogC) {
+  ex <- apply(ex, 2, as.numeric)
+  exRMA <- oligo::basicRMA(ex, rownames(gset))
+  exprs(gset) <- exRMA
+}
+```
+
+⸻
+
+# 6. Assign Conditions
+
+```{r}
+dis <- sml
+dis[dis == 1] <- "AD"
+dis[dis == 0] <- "CTRL"
+dis <- factor(dis, levels = c("CTRL", "AD", "ALS", "PDC"))
+
+rel <- order(dis)
+gset <- gset[, rel]
+sml <- sml[rel]
+dis <- dis[rel]
+pData(gset)$Condition <- dis
+```
+
+⸻
+
+# 7. Quality Control
+
+```{r}
+qc <- arrayQualityMetrics(
+  gset,
+  outdir = "QC",
+  reporttitle = QC_TITLE,
+  force = TRUE
+)
+
+array <- qc$arrayTable[,3:5]
+keep <- apply(array == "", 1, all)
+remove <- rownames(pData(gset))[!keep]
+```
+
+⸻
+
+# 8. Boxplot & Low-Expression Filtering
+
+```{r}
+ex <- exprs(gset)
+sample_info <- pData(gset)
+names(dis) <- rownames(sample_info)
+
+bp <- melt(ex, varnames=c("probe","sample"), value.name="expression")
+bp$sample <- sub("\\.CEL$","",bp$sample)
+names(dis) <- sub("\\.CEL$","",names(dis))
+bp$pheno <- dis[bp$sample]
+bp$outlier <- bp$sample %in% remove
+
+box <- ggplot(bp, aes(sample, expression, fill=pheno, linetype=outlier)) +
+  geom_boxplot(outlier.alpha=0.1, na.rm=TRUE) +
+  labs(title = QC_TITLE, fill="Condition", linetype="Outlier?")
+
+gset <- gset[, keep]
+sml <- sml[keep]
+dis <- dis[keep]
+
+filter <- exprs(gset)
+thresh <- quantile(c(filter), 0.20)
+filter[filter < thresh] <- thresh
+exprs(gset) <- filter
+
+final_box <- box +
+  geom_hline(yintercept=thresh, linetype="dashed", color="red") +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1))
+final_box
+
+ggsave(paste0(GSE_ID,"_boxplot.png"), plot=final_box, width=20, height=6, dpi=300)
+```
+
+⸻
+
+# 9. Model Setup
+
+```{r}
+sml <- paste("G", sml, sep="")
+fl <- as.factor(sml)
+gset$description <- fl
+
+mod  <- model.matrix(~ description, gset)
+mod0 <- model.matrix(~1, gset)
+```
+
+⸻
+
+# 10. SVA
+
+```{r}
+n.sv <- num.sv(exprs(gset), mod, method="leek")
+if(n.sv > 4) n.sv <- 4
+
+svobj <- sva(exprs(gset), mod, mod0, n.sv=n.sv)
+modSv <- cbind(mod, svobj$sv)
+```
+
+⸻
+
+# 11. Limma DE
+
+```{r}
+fit <- lmFit(gset, modSv)
+cont.matrix <- cbind("C1"=c(0,1,rep(0, svobj$n.sv)))
+fit2 <- contrasts.fit(fit, cont.matrix)
+fit2 <- eBayes(fit2, 0.01)
+
+tT <- topTable(
+  fit2,
+  adjust = "fdr",
+  sort.by = "B",
+  number = nrow(fit2),
+  confint = TRUE   # ← this enables CI.L and CI.R
+)
+
+IQR <- apply(exprs(gset)[rownames(tT),],1,IQR)
+tT$IQR <- IQR
+```
+
+⸻
+
+# 12. Annotation & Z-Scores
+
+```{r message=TRUE}
+# Preferred annotation columns
+annot_cols_pref <- c(
+  "ID",
+  "Gene.symbol",
+  "Gene.title",
+  "Gene.ID",
+  "GenBank.Accession",
+  "GO.Component.ID"
+)
+
+# Preferred DE columns
+de_cols_pref <- c(
+  "logFC",
+  "AveExpr",
+  "P.Value",
+  "adj.P.Val",
+  "B",
+  "IQR"
+)
+
+annot_cols <- intersect(annot_cols_pref, colnames(tT))
+de_cols    <- intersect(de_cols_pref, colnames(tT))
+
+dat <- tT[, c(annot_cols, de_cols), drop = FALSE]
+
+# Z-score calculation only if CI columns exist
+if(all(c("CI.L","CI.R","logFC") %in% colnames(tT))) {
+  
+  SE <- (tT$CI.R - tT$CI.L) / (1.96 * 2)
+  dat$Z <- tT$logFC / SE
+  
+  message("Z-scores successfully calculated.")
+  
+} else {
+  
+  message("Z-scores NOT calculated: Required columns missing (CI.L and/or CI.R).")
+  
+}
+
+write.csv(dat, paste0(GSE_ID, "_DE_results.csv"), row.names = FALSE)
+
+```
+
+⸻
+
+# 13. Volcano Plot
+
+```{r}
+volcano_plot <- EnhancedVolcano(
+  dat,
+  lab = dat$SYMBOL,
+  x = "logFC",
+  y = "P.Value",
+  title = paste(GSE_ID,"Volcano Plot -",GPL_ID)
+)
+
+ggsave(paste0(GSE_ID,"_volcano.png"), plot=volcano_plot, width=20, height=10, dpi=300)
+volcano_plot
+```

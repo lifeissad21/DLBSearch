@@ -1,9 +1,30 @@
-.venv
-.Rproj.user
+# Files intentionally excluded from the final published repository.
+# These are local machine artifacts, editor/session state, caches, and
+# generated reports that can be recreated from the source notebooks/scripts.
+
+# macOS metadata
+.DS_Store
+
+# R and RStudio local session files
 .RData
 .RDataTmp
-.Rhistory
-*.js
-*.html
-.DS_Store
+.RDataTmp*
 .RData*
+.Rhistory
+.Rproj.user/
+.Ruserdata
+
+# Python virtual environments and caches
+.venv/
+**/.venv/
+__pycache__/
+*.py[cod]
+
+# Jupyter notebook caches
+.ipynb_checkpoints/
+
+# Generated HTML/JavaScript report assets
+*.html
+*.js
+
+# Keep source notebooks/scripts and analysis outputs in the repository.

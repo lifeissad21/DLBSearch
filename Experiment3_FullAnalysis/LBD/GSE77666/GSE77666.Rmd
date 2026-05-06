@@ -257,6 +257,7 @@ ex = exprs(gset)[rownames(tT), ]
 IQR = apply(ex, 1, function(x) IQR(x, na.rm = TRUE))
 tT$IQR = IQR
 ```
+
 ```{r}
 library(GEOquery)
 library(dplyr)

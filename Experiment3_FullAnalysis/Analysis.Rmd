@@ -295,6 +295,112 @@ ggsave(
 ```
 
 ```{r}
+# ---------------------------
+# 5. PREPARE FULL TABLE
+# ---------------------------
+full_table <- df %>%
+  arrange(desc(NES)) %>%
+  select(pathway, NES, ES, padj, neglog_padj, size) %>%
+  mutate(
+    NES         = round(NES, 3),
+    ES          = round(ES, 3),
+    padj        = formatC(padj, format = "e", digits = 2),
+    neglog_padj = round(neglog_padj, 2)
+  )
+
+# Print full table to console
+cat(sprintf("\n=== Full GSEA Results: %d pathways ===\n\n", nrow(full_table)))
+print(full_table, n = Inf)
+
+# Export full CSV
+write_csv(
+  df %>% arrange(desc(NES)) %>% select(pathway, NES, ES, padj, neglog_padj, size),
+  "GSEA_AD_all_pathways.csv"
+)
+cat("Saved: GSEA_AD_all_pathways.csv\n")
+
+# ---------------------------
+# 6. PAN-NEURODEGENERATIVE FILTER
+# ---------------------------
+pan_neuro_keywords <- c(
+  # Protein homeostasis & aggregation
+  "ubiquitin", "proteasom", "autophagy", "mitophagy", "lysosom",
+  "protein folding", "chaperone", "heat shock", "aggrephagy",
+  "unfolded protein", "ER stress", "endoplasmic reticulum",
+
+  # Mitochondrial function
+  "mitochondri", "oxidative phosphorylation", "electron transport",
+  "ATP synthesis", "reactive oxygen", "ROS", "oxidative stress",
+
+  # Neuroinflammation & immune
+  "neuroinflam", "microglia", "astrocyte", "complement",
+  "NF-kB", "NFKB", "TNF", "interleukin", "cytokine",
+  "innate immune", "TLR", "toll-like",
+
+  # Synaptic & neuronal function
+  "synapse", "synaptic", "neurotransmitter", "dopamine",
+  "glutamate", "GABA", "axon", "dendrite", "long-term potentiation",
+  "long-term depression", "calcium signaling",
+
+  # Cell death & survival
+  "apoptosis", "necroptosis", "ferroptosis", "caspase",
+  "p53", "TP53", "Bcl-2", "BCL2", "mTOR", "PI3K", "AKT",
+
+  # DNA damage & repair
+  "DNA repair", "DNA damage", "oxidative DNA",
+
+  # Lipid & cholesterol
+  "cholesterol", "lipid metabolism", "sphingolipid",
+
+  # Vesicle trafficking
+  "vesicle", "endosome", "exosome", "clathrin", "SNARE",
+
+  # Cytoskeleton
+  "cytoskeleton", "microtubule", "tau", "actin",
+
+  # Epigenetics
+  "histone", "chromatin", "epigenetic"
+)
+
+pattern <- paste(pan_neuro_keywords, collapse = "|")
+
+pan_neuro_df <- df %>%
+  filter(grepl(pattern, pathway, ignore.case = TRUE)) %>%
+  arrange(desc(NES)) %>%
+  select(pathway, NES, ES, padj, neglog_padj, size)
+
+# Print pan-neuro table to console
+cat(sprintf("\n=== Pan-Neurodegenerative Pathways: %d of %d ===\n\n",
+            nrow(pan_neuro_df), nrow(df)))
+
+print(
+  pan_neuro_df %>%
+    mutate(
+      NES         = round(NES, 3),
+      ES          = round(ES, 3),
+      padj        = formatC(padj, format = "e", digits = 2),
+      neglog_padj = round(neglog_padj, 2)
+    ),
+  n = Inf
+)
+
+# Export pan-neuro CSV
+write_csv(pan_neuro_df, "pan_neurodegenerative_pathways.csv")
+cat("Saved: pan_neurodegenerative_pathways.csv\n")
+
+# ---------------------------
+# 7. QUICK SUMMARY
+# ---------------------------
+cat(sprintf(
+  "\nSummary:\n  Total pathways:              %d\n  Pan-neuro pathways:          %d (%.1f%%)\n  Pan-neuro significant (padj<0.05): %d\n",
+  nrow(df),
+  nrow(pan_neuro_df),
+  100 * nrow(pan_neuro_df) / nrow(df),
+  sum(pan_neuro_df$padj < 0.05)
+))
+```
+
+```{r}
 library(dplyr)
 library(tidyr)
 library(readr)
