@@ -23,6 +23,16 @@ __pycache__/
 # Jupyter notebook caches
 .ipynb_checkpoints/
 
+# Quarto/knitr caches and generated HTML support files
+.quarto/
+*_cache/
+*_files/
+_freeze/
+_site/
+site_libs/
+*.knit.md
+*.utf8.md
+
 # Generated HTML/JavaScript report assets
 *.html
 *.js
