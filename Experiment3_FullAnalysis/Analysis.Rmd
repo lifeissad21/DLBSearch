@@ -10,15 +10,16 @@ diseases <- c("AD", "LBD")
 detect_gene_col <- function(df) {
   candidates <- c("Gene.symbol", "GeneSymbol")
   found <- candidates[candidates %in% colnames(df)]
-  if (length(found) == 0) return(NULL)
+  if (length(found) == 0) {
+    return(NULL)
+  }
   return(found[1])
 }
 
 clean_tables <- list()
-dataset_counts <- list()   # NEW: store counts
+dataset_counts <- list() # NEW: store counts
 
 for (disease in diseases) {
-
   message("\n--- Processing disease: ", disease, " ---")
 
   # list .tsv files
@@ -37,7 +38,6 @@ for (disease in diseases) {
   disease_tables <- list()
 
   for (file in files) {
-
     df <- read.delim(file, sep = "\t", header = TRUE)
 
     gene_col <- detect_gene_col(df)
@@ -75,14 +75,15 @@ library(dplyr)
 
 # Lipták weighted Z-test function
 liptak_z <- function(zscores, weights = NULL) {
-  if (is.null(weights)) weights <- rep(1, length(zscores))
+  if (is.null(weights)) {
+    weights <- rep(1, length(zscores))
+  }
   sum(weights * zscores) / sqrt(sum(weights^2))
 }
 
 results <- list()
 
 for (disease in names(clean_tables)) {
-
   message("\n--- Meta-analysis for disease: ", disease, " ---")
 
   datasets <- clean_tables[[disease]]
@@ -105,7 +106,7 @@ for (disease in names(clean_tables)) {
   meta <- combined %>%
     group_by(gene) %>%
     summarise(
-      meta_z = liptak_z(zscores = t),  # Using t-statistics as Z-proxies
+      meta_z = liptak_z(zscores = t), # Using t-statistics as Z-proxies
       .groups = "drop"
     ) %>%
     arrange(desc(meta_z))
@@ -116,8 +117,16 @@ for (disease in names(clean_tables)) {
 
   # Save results
   write.csv(meta, paste0("META_", disease, "_allZ.csv"), row.names = FALSE)
-  write.csv(top_up, paste0("META_", disease, "_Top1000_Up.csv"), row.names = FALSE)
-  write.csv(top_down, paste0("META_", disease, "_Top1000_Down.csv"), row.names = FALSE)
+  write.csv(
+    top_up,
+    paste0("META_", disease, "_Top1000_Up.csv"),
+    row.names = FALSE
+  )
+  write.csv(
+    top_down,
+    paste0("META_", disease, "_Top1000_Down.csv"),
+    row.names = FALSE
+  )
 
   results[[disease]] <- list(
     meta = meta,
@@ -140,11 +149,14 @@ diseases <- c("AD", "LBD")
 gsea_results <- list()
 
 # Load GO:BP gene sets from MSigDB
-go_bp <- msigdbr(species = "Homo sapiens", collection  = "C5", subcollection = "GO:BP" )
+go_bp <- msigdbr(
+  species = "Homo sapiens",
+  collection = "C5",
+  subcollection = "GO:BP"
+)
 go_list <- split(go_bp$gene_symbol, go_bp$gs_name)
 
 for (disease in diseases) {
-
   message("\n--- GSEA for disease: ", disease, " ---")
 
   meta_file <- paste0("META_", disease, "_allZ.csv")
@@ -171,10 +183,18 @@ for (disease in diseases) {
   top_pathways <- fgsea_res %>% arrange(desc(abs(NES))) %>% head(200)
 
   # Convert leadingEdge to string for CSV export
-  top_pathways$leadingEdge <- sapply(top_pathways$leadingEdge, paste, collapse = ";")
+  top_pathways$leadingEdge <- sapply(
+    top_pathways$leadingEdge,
+    paste,
+    collapse = ";"
+  )
 
   # Save CSV
-  write.csv(top_pathways, paste0("GSEA_", disease, "_Top200.csv"), row.names = FALSE)
+  write.csv(
+    top_pathways,
+    paste0("GSEA_", disease, "_Top200.csv"),
+    row.names = FALSE
+  )
 
   gsea_results[[disease]] <- top_pathways
 
@@ -193,15 +213,15 @@ message("LBD-specific pathways: ", length(LBD_specific))
 
 ```{r}
 # Use the objects created in the meta-analysis section
-meta_AD  <- results[["AD"]]$meta
+meta_AD <- results[["AD"]]$meta
 meta_LBD <- results[["LBD"]]$meta
 
 # Total genes analyzed for each disease
-total_AD  <- nrow(meta_AD)
+total_AD <- nrow(meta_AD)
 total_LBD <- nrow(meta_LBD)
 
 # Gene vectors (column name is "gene")
-genes_AD  <- meta_AD$gene
+genes_AD <- meta_AD$gene
 genes_LBD <- meta_LBD$gene
 
 # Overlap and union
@@ -239,18 +259,21 @@ df <- df %>%
   ) %>%
   arrange(desc(NES)) %>%
   mutate(
-    label = ifelse(row_number() <= 5, pathway, "")   # only top 5 get labels
+    label = ifelse(row_number() <= 5, pathway, "") # only top 5 get labels
   )
 
 # ---------------------------
 # 3. BUBBLE PLOT
 # ---------------------------
-p <- ggplot(df, aes(
-  x = NES,
-  y = neglog_padj,
-  size = size,
-  color = ES
-)) +
+p <- ggplot(
+  df,
+  aes(
+    x = NES,
+    y = neglog_padj,
+    size = size,
+    color = ES
+  )
+) +
   geom_point(alpha = 0.9) +
   scale_size(range = c(4, 20)) +
   scale_color_gradient(low = "skyblue", high = "red") +
@@ -302,9 +325,9 @@ full_table <- df %>%
   arrange(desc(NES)) %>%
   select(pathway, NES, ES, padj, neglog_padj, size) %>%
   mutate(
-    NES         = round(NES, 3),
-    ES          = round(ES, 3),
-    padj        = formatC(padj, format = "e", digits = 2),
+    NES = round(NES, 3),
+    ES = round(ES, 3),
+    padj = formatC(padj, format = "e", digits = 2),
     neglog_padj = round(neglog_padj, 2)
   )
 
@@ -314,7 +337,9 @@ print(full_table, n = Inf)
 
 # Export full CSV
 write_csv(
-  df %>% arrange(desc(NES)) %>% select(pathway, NES, ES, padj, neglog_padj, size),
+  df %>%
+    arrange(desc(NES)) %>%
+    select(pathway, NES, ES, padj, neglog_padj, size),
   "GSEA_AD_all_pathways.csv"
 )
 cat("Saved: GSEA_AD_all_pathways.csv\n")
@@ -324,42 +349,95 @@ cat("Saved: GSEA_AD_all_pathways.csv\n")
 # ---------------------------
 pan_neuro_keywords <- c(
   # Protein homeostasis & aggregation
-  "ubiquitin", "proteasom", "autophagy", "mitophagy", "lysosom",
-  "protein folding", "chaperone", "heat shock", "aggrephagy",
-  "unfolded protein", "ER stress", "endoplasmic reticulum",
+  "ubiquitin",
+  "proteasom",
+  "autophagy",
+  "mitophagy",
+  "lysosom",
+  "protein folding",
+  "chaperone",
+  "heat shock",
+  "aggrephagy",
+  "unfolded protein",
+  "ER stress",
+  "endoplasmic reticulum",
 
   # Mitochondrial function
-  "mitochondri", "oxidative phosphorylation", "electron transport",
-  "ATP synthesis", "reactive oxygen", "ROS", "oxidative stress",
+  "mitochondri",
+  "oxidative phosphorylation",
+  "electron transport",
+  "ATP synthesis",
+  "reactive oxygen",
+  "ROS",
+  "oxidative stress",
 
   # Neuroinflammation & immune
-  "neuroinflam", "microglia", "astrocyte", "complement",
-  "NF-kB", "NFKB", "TNF", "interleukin", "cytokine",
-  "innate immune", "TLR", "toll-like",
+  "neuroinflam",
+  "microglia",
+  "astrocyte",
+  "complement",
+  "NF-kB",
+  "NFKB",
+  "TNF",
+  "interleukin",
+  "cytokine",
+  "innate immune",
+  "TLR",
+  "toll-like",
 
   # Synaptic & neuronal function
-  "synapse", "synaptic", "neurotransmitter", "dopamine",
-  "glutamate", "GABA", "axon", "dendrite", "long-term potentiation",
-  "long-term depression", "calcium signaling",
+  "synapse",
+  "synaptic",
+  "neurotransmitter",
+  "dopamine",
+  "glutamate",
+  "GABA",
+  "axon",
+  "dendrite",
+  "long-term potentiation",
+  "long-term depression",
+  "calcium signaling",
 
   # Cell death & survival
-  "apoptosis", "necroptosis", "ferroptosis", "caspase",
-  "p53", "TP53", "Bcl-2", "BCL2", "mTOR", "PI3K", "AKT",
+  "apoptosis",
+  "necroptosis",
+  "ferroptosis",
+  "caspase",
+  "p53",
+  "TP53",
+  "Bcl-2",
+  "BCL2",
+  "mTOR",
+  "PI3K",
+  "AKT",
 
   # DNA damage & repair
-  "DNA repair", "DNA damage", "oxidative DNA",
+  "DNA repair",
+  "DNA damage",
+  "oxidative DNA",
 
   # Lipid & cholesterol
-  "cholesterol", "lipid metabolism", "sphingolipid",
+  "cholesterol",
+  "lipid metabolism",
+  "sphingolipid",
 
   # Vesicle trafficking
-  "vesicle", "endosome", "exosome", "clathrin", "SNARE",
+  "vesicle",
+  "endosome",
+  "exosome",
+  "clathrin",
+  "SNARE",
 
   # Cytoskeleton
-  "cytoskeleton", "microtubule", "tau", "actin",
+  "cytoskeleton",
+  "microtubule",
+  "tau",
+  "actin",
 
   # Epigenetics
-  "histone", "chromatin", "epigenetic"
+  "histone",
+  "chromatin",
+  "epigenetic"
 )
 
 pattern <- paste(pan_neuro_keywords, collapse = "|")
@@ -370,15 +448,18 @@ pan_neuro_df <- df %>%
   select(pathway, NES, ES, padj, neglog_padj, size)
 
 # Print pan-neuro table to console
-cat(sprintf("\n=== Pan-Neurodegenerative Pathways: %d of %d ===\n\n",
-            nrow(pan_neuro_df), nrow(df)))
+cat(sprintf(
+  "\n=== Pan-Neurodegenerative Pathways: %d of %d ===\n\n",
+  nrow(pan_neuro_df),
+  nrow(df)
+))
 
 print(
   pan_neuro_df %>%
     mutate(
-      NES         = round(NES, 3),
-      ES          = round(ES, 3),
-      padj        = formatC(padj, format = "e", digits = 2),
+      NES = round(NES, 3),
+      ES = round(ES, 3),
+      padj = formatC(padj, format = "e", digits = 2),
       neglog_padj = round(neglog_padj, 2)
     ),
   n = Inf
@@ -408,19 +489,19 @@ library(readr)
 # -----------------------------
 # PARAMETERS (you can justify these)
 # -----------------------------
-Z_THRESH <- 4.5        # strong meta-analytic signal
-MIN_PATHWAYS <- 2      # gene must drive ≥2 enriched pathways
+Z_THRESH <- 4.5 # strong meta-analytic signal
+MIN_PATHWAYS <- 2 # gene must drive ≥2 enriched pathways
 
 # -----------------------------
 # LOAD META-ANALYSIS RESULTS
 # -----------------------------
-meta_AD  <- read.csv("META_AD_allZ.csv")
+meta_AD <- read.csv("META_AD_allZ.csv")
 meta_LBD <- read.csv("META_LBD_allZ.csv")
 
 # -----------------------------
 # LOAD GSEA RESULTS
 # -----------------------------
-gsea_AD  <- read.csv("GSEA_AD_Top200.csv")
+gsea_AD <- read.csv("GSEA_AD_Top200.csv")
 gsea_LBD <- read.csv("GSEA_LBD_Top200.csv")
 
 # -----------------------------
@@ -433,7 +514,7 @@ extract_leading <- function(gsea_df) {
     summarise(pathway_count = n(), .groups = "drop")
 }
 
-lead_AD  <- extract_leading(gsea_AD)
+lead_AD <- extract_leading(gsea_AD)
 lead_LBD <- extract_leading(gsea_LBD)
 
 # -----------------------------
@@ -451,11 +532,19 @@ strong_LBD <- meta_LBD %>%
 pan_core <- strong_AD %>%
   inner_join(strong_LBD, by = "gene", suffix = c("_AD", "_LBD")) %>%
   filter(sign(meta_z_AD) == sign(meta_z_LBD)) %>%
-  left_join(lead_AD,  by = c("gene" = "leadingEdge")) %>%
-  left_join(lead_LBD, by = c("gene" = "leadingEdge"), suffix = c("_ADpath", "_LBDpath")) %>%
+  left_join(lead_AD, by = c("gene" = "leadingEdge")) %>%
+  left_join(
+    lead_LBD,
+    by = c("gene" = "leadingEdge"),
+    suffix = c("_ADpath", "_LBDpath")
+  ) %>%
   mutate(
-    AD_pathways  = ifelse(is.na(pathway_count_ADpath), 0, pathway_count_ADpath),
-    LBD_pathways = ifelse(is.na(pathway_count_LBDpath), 0, pathway_count_LBDpath),
+    AD_pathways = ifelse(is.na(pathway_count_ADpath), 0, pathway_count_ADpath),
+    LBD_pathways = ifelse(
+      is.na(pathway_count_LBDpath),
+      0,
+      pathway_count_LBDpath
+    ),
     total_pathways = AD_pathways + LBD_pathways
   ) %>%
   filter(total_pathways >= MIN_PATHWAYS) %>%
@@ -506,12 +595,15 @@ df <- df %>%
 # -----------------------------
 # META VOLCANO PLOT
 # -----------------------------
-p <- ggplot(df, aes(
-  x = meta_z_AD,
-  y = meta_z_LBD,
-  size = total_pathways,
-  color = direction
-)) +
+p <- ggplot(
+  df,
+  aes(
+    x = meta_z_AD,
+    y = meta_z_LBD,
+    size = total_pathways,
+    color = direction
+  )
+) +
   geom_point(alpha = 0.85) +
 
   # Reference lines
@@ -520,16 +612,16 @@ p <- ggplot(df, aes(
 
   # Labels for top genes
   geom_text_repel(
-  aes(label = label),
-  size = 4,
-  max.overlaps = Inf,
-  box.padding = 0.8,
-  point.padding = 0.6,
-  force = 3,
-  force_pull = 0.5,
-  max.iter = 20000,
-  direction = "both"
-) +
+    aes(label = label),
+    size = 4,
+    max.overlaps = Inf,
+    box.padding = 0.8,
+    point.padding = 0.6,
+    force = 3,
+    force_pull = 0.5,
+    max.iter = 20000,
+    direction = "both"
+  ) +
 
   scale_size(range = c(4, 18)) +
   scale_color_manual(

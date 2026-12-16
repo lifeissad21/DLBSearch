@@ -4,10 +4,12 @@ author: "George Mathew"
 data: 2026-09-10
 cache: True
 ---
-> This tutorial is modified off of [Ayush Noori's tutorial](https://www.ayushnoori.com/nd-diff-expr/).  
+
+> This tutorial is modified off of [Ayush Noori's tutorial](https://www.ayushnoori.com/nd-diff-expr/).\
 > Check our his [GitHub](https://github.com/ayushnoori/nd-diff-expr) for other cool stuff and to find the original source code.
 
 # Setting Up
+
 First let's load the libraries that we are going to use in this project.
 
 ```{r configure_global_chunk_options, include=FALSE}
@@ -54,7 +56,9 @@ library(kableExtra)
 ```
 
 ## Query Repository
+
 We first want to get our data from the [Gene Expression Omnibus](https://www.ncbi.nlm.nih.gov/gds). We need the dataset ID starting with `GSE-`. Let's also retrieve the specific GEO Platform that we want to analyze. We will need a specific one as certain probes will relate to certain proteins and thus their identities must be known in order to make a conclusion.
+
 ```{r download_geo_series_and_select_platform}
 # load series and platform data from GEO
 gset <- getGEO("GSE139384", GSEMatrix = TRUE, AnnotGPL = TRUE)
@@ -68,7 +72,9 @@ gset
 ```
 
 ### Data Cleaning
+
 Let's also clean-up our column names while we are it so that we don't have to worry about it messing up our code later.
+
 ```{r clean_probe_annotation_column_names}
 # clean column names
 fvarLabels(gset) <- make.names(fvarLabels(gset))
@@ -91,6 +97,7 @@ gset <- gset[, selected_samples]
 ```
 
 Let's also remove any rows with invalid data (NA) in them.
+
 ```{r remove_probes_with_missing_expression}
 missing_values <- apply(gset, 1, function(x) sum(is.na(x)))
 missing_rows <- which(missing_values > 0)
@@ -100,6 +107,7 @@ if (length(missing_rows) > 0) {
 ```
 
 Let's take a look at our phenotype data to make sure that we go what we wanted.
+
 ```{r preview_sample_phenotype_metadata}
 phenotype <- pData(gset)
 kable(phenotype[1:2, ], row.names = TRUE, align = "c") %>%
@@ -116,6 +124,7 @@ kable(phenotype[1:2, ], row.names = TRUE, align = "c") %>%
 ```
 
 Let's also examine the features of our data to make sure that is not invalid.
+
 ```{r preview_probe_feature_annotations}
 features <- fData(gset)
 kable(features[1:2, ], row.names = TRUE, align = "c") %>%
@@ -132,6 +141,7 @@ kable(features[1:2, ], row.names = TRUE, align = "c") %>%
 ```
 
 And finally, lets examine our actual expression data.
+
 ```{r preview_probe_expression_values}
 expression_data <- exprs(gset)
 kable(expression_data[1:2, ], row.names = TRUE, align = "c") %>%
@@ -182,7 +192,8 @@ if (log_c) {
 }
 ```
 
-Now let's label our patients so that we are able to easily tell what our results are. 
+Now let's label our patients so that we are able to easily tell what our results are.
+
 ```{r label_conditions_and_order_samples}
 # map group label to AD vs. CTRL
 disease <- group_labels
@@ -198,6 +209,7 @@ pData(gset)$Condition <- disease
 ```
 
 We also want to check the quality of the data that we retrieved from GEO which we can do by utilizing a package called *arrayQualityMetrics* (CITATION PLEASE). Based on that report we can then remove the outliers from our data.
+
 ```{r generate_quality_report_and_identify_outliers}
 #| warning: False
 # generate quality control report
@@ -213,7 +225,9 @@ quality_flags <- quality_control$arrayTable[, 3:5]
 keep_samples <- apply(quality_flags == "", 1, all)
 outlier_samples <- rownames(pData(gset))[!keep_samples]
 ```
+
 ## Checking Our Work
+
 Now to check that we have done our work properly up until this point, lets create a box and whisker plot to make sure that we done everything correctly.
 
 ```{r plot_expression_distributions_and_flag_outliers}
@@ -286,6 +300,7 @@ final_plot <- plot +
 ```
 
 Then let's save our final boxplot for later analysis.
+
 ```{r save_expression_boxplot_image}
 ggsave(
   filename = "GSE139384_boxplot.png", # output file name
@@ -297,9 +312,11 @@ ggsave(
 ```
 
 # Analysis
-We are going to go through 2 different analyis methods here differential gene expression analysis and 
+
+We are going to go through 2 different analyis methods here differential gene expression analysis and
 
 ## Surrogate Variable Analysis
+
 First we wnat to estimate the amount of surrogate variable we have. We need to create our model matrices first.
 
 ```{r build_full_and_null_model_matrices}
@@ -343,7 +360,9 @@ full_model_with_surrogates <- cbind(
 ```
 
 ## Differential Expression Analysis
+
 We generate a linear model to base our Bayes statistic off of, compute the contrast and then calculate our empirical Bayes statistics for later expression analysis.
+
 ```{r fit_limma_contrast_and_moderate_statistics}
 # generate linear model fit
 linear_model_fit <- lmFit(gset, full_model_with_surrogates)
@@ -506,6 +525,7 @@ volcano_plot
 ```
 
 # SamR
+
 Let's use SAM to examine expression differences between two independent groups. We first retrieve probe annotations and assemble the expression matrix, group labels, and gene identifiers into a list. The matrix needs one row per probe and one column per sample, with identifiers in exactly the same row order and group labels in the same column order. The code then runs 100 label permutations and requests a plot of the observed scores against those expected under the null hypothesis.
 
 The group labels come from `disease`, with CTRL coded as 1 and AD as 2. Setting `logged2 = TRUE` tells SAM that the values are already log2-transformed; it does not transform them.
@@ -633,7 +653,7 @@ sam_results_upregulated <- sam_significant_genes$genes.up
 sam_results_downregulated <- sam_significant_genes$genes.lo
 ```
 
-Let's preview the first 15 rows of the positive-score results. These rows include the identifiers and SAM statistics that help us inspect the selected genes. 
+Let's preview the first 15 rows of the positive-score results. These rows include the identifiers and SAM statistics that help us inspect the selected genes.
 
 ```{r preview_sam_upregulated_genes}
 kable(
@@ -675,7 +695,7 @@ kable(
   )
 ```
 
-Let's save both complete result tables as CSV files so we can examine them outside R. The rest of the chunk converts the results to data frames and renames the `Gene ID` column to `Symbol` for comparison. 
+Let's save both complete result tables as CSV files so we can examine them outside R. The rest of the chunk converts the results to data frames and renames the `Gene ID` column to `Symbol` for comparison.
 
 ```{r export_sam_results_and_prepare_comparison_columns}
 write.csv(
